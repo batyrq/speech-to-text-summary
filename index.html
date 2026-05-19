@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speech-to-Text + Summary</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #0f0f0f;
+      --card:         #1a1a1a;
+      --card2:        #222222;
+      --accent:       #6366f1;
+      --accent-light: #818cf8;
+      --accent-dim:   rgba(99,102,241,0.15);
+      --text:         #e2e8f0;
+      --text-muted:   #94a3b8;
+      --border:       #2d2d2d;
+      --success:      #10b981;
+      --warning:      #f59e0b;
+      --error:        #ef4444;
+      --radius:       12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 36px 20px 60px;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 44px;
+    }
+
+    header h1 {
+      font-size: 2.25rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #6366f1, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    /* ── Card ───────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    /* ── Form ───────────────────────────────────────────────────────────── */
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
+    input[type="password"], select {
+      width: 100%;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="password"]:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-dim);
+    }
+
+    select option { background: var(--card2); }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    /* ── Drop Zone ──────────────────────────────────────────────────────── */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 44px 24px 36px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      margin-bottom: 16px;
+    }
+
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .dz-icon  { font-size: 2.6rem; margin-bottom: 14px; display: block; }
+    .dz-text  { font-size: 0.97rem; color: var(--text); margin-bottom: 6px; }
+    .dz-sub   { font-size: 0.78rem; color: var(--text-muted); }
+
+    .dz-file {
+      display: none;
+      margin-top: 14px;
+      padding: 8px 14px;
+      background: var(--accent-dim);
+      border: 1px solid rgba(99,102,241,0.25);
+      border-radius: 8px;
+      font-size: 0.84rem;
+      color: var(--accent-light);
+      font-weight: 500;
+    }
+
+    /* ── Warnings / Errors ──────────────────────────────────────────────── */
+    .alert {
+      border-radius: 8px;
+      padding: 11px 15px;
+      font-size: 0.85rem;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .alert-warning {
+      background: rgba(245,158,11,0.1);
+      border: 1px solid rgba(245,158,11,0.3);
+      color: var(--warning);
+    }
+
+    .alert-error {
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.3);
+      color: #fca5a5;
+    }
+
+    /* ── Buttons ────────────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.18s;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: white;
+      width: 100%;
+      font-size: 1rem;
+      padding: 14px;
+      letter-spacing: 0.01em;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #5254cc;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 20px rgba(99,102,241,0.35);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .btn-secondary {
+      background: var(--card2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 0.83rem;
+      padding: 9px 16px;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      color: var(--accent-light);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      width: 100%;
+      margin-top: 14px;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--border);
+      color: var(--text);
+      background: var(--card2);
+    }
+
+    /* ── Loading ────────────────────────────────────────────────────────── */
+    .loading-section {
+      display: none;
+      text-align: center;
+      padding: 48px 24px;
+    }
+
+    .step-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 7px 18px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 28px;
+    }
+
+    .step-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--border);
+      transition: background 0.3s;
+      flex-shrink: 0;
+    }
+    .step-dot.active { background: var(--accent); box-shadow: 0 0 6px rgba(99,102,241,0.6); }
+    .step-dot.done   { background: var(--success); }
+
+    .spinner {
+      width: 52px; height: 52px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      margin: 0 auto 24px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-msg { font-size: 1.05rem; font-weight: 500; color: var(--text); margin-bottom: 6px; }
+    .loading-sub { font-size: 0.84rem; color: var(--text-muted); }
+
+    /* ── Results ────────────────────────────────────────────────────────── */
+    .results-section {
+      display: none;
+      animation: fadeUp 0.4s ease-out;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Stats row */
+    .stats-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    .stat-chip .lbl { color: var(--text-muted); }
+
+    .sentiment-chip {
+      border-radius: 100px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .s-Positive { background: rgba(16,185,129,0.15);  color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+    .s-Negative { background: rgba(239,68,68,0.15);   color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+    .s-Neutral  { background: rgba(148,163,184,0.12); color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); }
+    .s-Mixed    { background: rgba(245,158,11,0.15);  color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+
+    /* Audio */
+    audio {
+      width: 100%;
+      border-radius: 8px;
+      accent-color: var(--accent);
+    }
+
+    /* Topics */
+    .topics-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .topic-chip {
+      background: var(--accent-dim);
+      border: 1px solid rgba(99,102,241,0.28);
+      color: var(--accent-light);
+      border-radius: 100px;
+      padding: 4px 12px;
+      font-size: 0.76rem;
+      font-weight: 500;
+    }
+
+    /* Transcript */
+    .transcript-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .transcript-meta { font-size: 0.76rem; color: var(--text-muted); }
+
+    .copy-row { display: flex; align-items: center; gap: 8px; }
+
+    .copy-ok {
+      font-size: 0.76rem;
+      color: var(--success);
+      display: none;
+    }
+
+    .transcript-box {
+      background: var(--card2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      max-height: 340px;
+      overflow-y: auto;
+      font-size: 0.91rem;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .transcript-box::-webkit-scrollbar { width: 5px; }
+    .transcript-box::-webkit-scrollbar-track { background: transparent; }
+    .transcript-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* Summary */
+    .summary-box {
+      background: linear-gradient(135deg, rgba(99,102,241,0.08), rgba(167,139,250,0.05));
+      border: 1px solid rgba(99,102,241,0.2);
+      border-radius: 8px;
+      padding: 18px;
+      font-size: 0.95rem;
+      line-height: 1.8;
+      color: var(--text);
+      margin-bottom: 22px;
+    }
+
+    /* Key points */
+    .kp-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .kp-list li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      font-size: 0.9rem;
+    }
+
+    .kp-num {
+      min-width: 24px; height: 24px;
+      background: var(--accent-dim);
+      color: var(--accent-light);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .kp-check { color: var(--success); flex-shrink: 0; margin-top: 2px; }
+
+    /* Section label */
+    .section-label {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* Export */
+    .export-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* ── Responsive ─────────────────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      header h1    { font-size: 1.65rem; }
+      .form-row    { grid-template-columns: 1fr; }
+      .export-row  { flex-direction: column; }
+      .export-row .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>🎙️ Speech-to-Text + Summary</h1>
+    <p>Upload any audio file — get a full transcript and AI-powered summary in seconds.</p>
+  </header>
+
+  <!-- ── Input Section ─────────────────────────────────────────────────── -->
+  <div id="inputSection">
+    <div class="card">
+      <div class="card-title">Configuration</div>
+
+      <div class="form-row">
+        <div>
+          <label for="apiKey">Groq API Key</label>
+          <input type="password" id="apiKey" placeholder="gsk_…" autocomplete="off" />
+        </div>
+        <div>
+          <label for="language">Language</label>
+          <select id="language">
+            <option value="">Auto-detect</option>
+            <option value="en">English</option>
+            <option value="ru">Russian</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+            <option value="zh">Chinese</option>
+            <option value="ar">Arabic</option>
+            <option value="ja">Japanese</option>
+          </select>
+        </div>
+      </div>
+
+      <label>Audio File</label>
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept=".mp3,.mp4,.wav,.m4a,.ogg,.webm,audio/*" />
+        <span class="dz-icon">🎵</span>
+        <div class="dz-text">Drag &amp; drop your audio file here, or <u>click to browse</u></div>
+        <div class="dz-sub">Supported: mp3 · mp4 · wav · m4a · ogg · webm &nbsp;·&nbsp; Max 25 MB</div>
+        <div class="dz-file" id="dzFile"></div>
+      </div>
+
+      <div class="alert alert-warning" id="fileWarn">
+        ⚠️ This file exceeds 25 MB — Groq Whisper has a 25 MB limit. Please compress or trim the audio first.
+      </div>
+
+      <div class="alert alert-error" id="errorBox"></div>
+
+      <button class="btn btn-primary" id="transcribeBtn" disabled onclick="startTranscription()">
+        🚀&nbsp; Transcribe &amp; Summarize
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Loading Section ───────────────────────────────────────────────── -->
+  <div class="card loading-section" id="loadingSection">
+    <div class="step-indicator">
+      <div class="step-dot" id="dot1"></div>
+      <span id="stepLabel">Step 1 of 2</span>
+      <div class="step-dot" id="dot2"></div>
+    </div>
+    <div class="spinner"></div>
+    <div class="loading-msg" id="loadingMsg">Uploading audio…</div>
+    <div class="loading-sub" id="loadingSub">Connecting to Groq API</div>
+  </div>
+
+  <!-- ── Results Section ───────────────────────────────────────────────── -->
+  <div class="results-section" id="resultsSection">
+
+    <!-- Audio Player -->
+    <div class="card">
+      <div class="card-title">Audio Playback</div>
+      <audio id="audioPlayer" controls></audio>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-row" id="statsRow"></div>
+
+    <!-- Transcript -->
+    <div class="card">
+      <div class="section-label">Transcript</div>
+      <div class="topics-row" id="topicsRow"></div>
+      <div class="transcript-header">
+        <span class="transcript-meta" id="transcriptMeta"></span>
+        <div class="copy-row">
+          <span class="copy-ok" id="copyOk">Copied!</span>
+          <button class="btn btn-secondary" onclick="copyTranscript()">📋 Copy</button>
+        </div>
+      </div>
+      <div class="transcript-box" id="transcriptBox"></div>
+    </div>
+
+    <!-- Summary -->
+    <div class="card">
+      <div class="section-label">Summary</div>
+      <div class="summary-box" id="summaryBox"></div>
+      <div class="card-title">Key Points</div>
+      <ul class="kp-list" id="kpList"></ul>
+    </div>
+
+    <!-- Export -->
+    <div class="card">
+      <div class="card-title">Export</div>
+      <div class="export-row">
+        <button class="btn btn-secondary" onclick="downloadFile('transcript')">⬇️ Transcript (.txt)</button>
+        <button class="btn btn-secondary" onclick="downloadFile('summary')">⬇️ Summary (.txt)</button>
+        <button class="btn btn-secondary" onclick="downloadFile('combined')">⬇️ Combined (.txt)</button>
+      </div>
+    </div>
+
+    <button class="btn btn-ghost" onclick="resetApp()">↩ Analyze another file</button>
+  </div>
+
+</div>
+
+<script>
+  /* ── State ──────────────────────────────────────────────────────────────── */
+  let selectedFile = null;
+  let result = { transcript: '', summary: null, filename: '', duration: 0 };
+
+  /* ── Persist API key ────────────────────────────────────────────────────── */
+  const apiKeyEl = document.getElementById('apiKey');
+  apiKeyEl.value = localStorage.getItem('groq_api_key') || '';
+  apiKeyEl.addEventListener('input', () =>
+    localStorage.setItem('groq_api_key', apiKeyEl.value.trim()));
+
+  /* ── File handling ──────────────────────────────────────────────────────── */
+  const dropZone   = document.getElementById('dropZone');
+  const fileInput  = document.getElementById('fileInput');
+  const dzFile     = document.getElementById('dzFile');
+  const fileWarn   = document.getElementById('fileWarn');
+  const txBtn      = document.getElementById('transcribeBtn');
+
+  const ALLOWED    = ['mp3','mp4','wav','m4a','ogg','webm'];
+  const MAX_BYTES  = 25 * 1024 * 1024;
+
+  function setFile(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!ALLOWED.includes(ext)) {
+      showError(`Unsupported format ".${ext}". Allowed: ${ALLOWED.join(', ')}`);
+      return;
+    }
+    hideError();
+    selectedFile = file;
+    dzFile.textContent = `📄 ${file.name}  (${fmtBytes(file.size)})`;
+    dzFile.style.display = 'block';
+    fileWarn.style.display = file.size > MAX_BYTES ? 'block' : 'none';
+    refreshBtn();
+  }
+
+  fileInput.addEventListener('change', e => { if (e.target.files[0]) setFile(e.target.files[0]); });
+
+  dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', ()  => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+
+  apiKeyEl.addEventListener('input', refreshBtn);
+  function refreshBtn() {
+    txBtn.disabled = !(selectedFile && apiKeyEl.value.trim());
+  }
+
+  /* ── Main flow ──────────────────────────────────────────────────────────── */
+  async function startTranscription() {
+    const key = apiKeyEl.value.trim();
+    if (!key || !selectedFile) return;
+
+    if (selectedFile.size > MAX_BYTES) {
+      showError('File exceeds the 25 MB Groq Whisper limit. Please upload a smaller file.');
+      return;
+    }
+
+    hideError();
+    show('inputSection', false);
+    show('loadingSection', true);
+    show('resultsSection', false);
+
+    /* ── Step 1: Transcribe ─────────────────────────────────────────────── */
+    setLoading(1, 'Uploading audio…', 'Sending file to Groq Whisper API');
+    await sleep(350);
+    setLoading(1, 'Transcribing with Whisper…', 'This may take 10–30 s for large files');
+
+    let transcript, duration;
+    try {
+      const form = new FormData();
+      form.append('file', selectedFile, selectedFile.name);
+      form.append('model', 'whisper-large-v3');
+      const lang = document.getElementById('language').value;
+      if (lang) form.append('language', lang);
+      form.append('response_format', 'verbose_json');
+
+      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method:  'POST',
+        headers: { Authorization: `Bearer ${key}` },
+        body:    form,
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error?.message || `Whisper API error ${res.status}`);
+      }
+
+      const data = await res.json();
+      transcript = (data.text || '').trim();
+      duration   = data.duration || 0;
+    } catch (e) {
+      revertToInput(e.message);
+      return;
+    }
+
+    /* ── Step 2: Summarize ──────────────────────────────────────────────── */
+    setLoading(2, 'Analyzing transcript…', 'Reading the full text');
+    await sleep(300);
+    setLoading(2, 'Generating summary…', 'Asking llama-3.3-70b-versatile for insights');
+
+    let summary;
+    try {
+      const systemPrompt =
+        'You are a helpful AI assistant. Return ONLY valid JSON — no markdown, no backticks, ' +
+        'no extra text. The JSON must have exactly these keys:\n' +
+        '{\n' +
+        '  "summary": "<3-5 sentence summary of the transcript>",\n' +
+        '  "key_points": ["<point 1>","<point 2>","<point 3>","<point 4>","<point 5>"],\n' +
+        '  "topics": ["<main topic 1>","<topic 2>","<topic 3>"],\n' +
+        '  "sentiment": "<Positive | Negative | Neutral | Mixed>",\n' +
+        '  "word_count": <integer>,\n' +
+        '  "estimated_read_time": "<X min read>",\n' +
+        '  "language_detected": "<language name>"\n' +
+        '}';
+
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method:  'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'llama-3.3-70b-versatile',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user',   content: `Analyze this transcript and return the JSON:\n\n${transcript}` },
+          ],
+          temperature: 0.3,
+          max_tokens:  1024,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error?.message || `Chat API error ${res.status}`);
+      }
+
+      const data = await res.json();
+      let raw = (data.choices?.[0]?.message?.content || '').trim();
+      // Strip any accidental markdown fences
+      raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+      summary = JSON.parse(raw);
+    } catch (e) {
+      // Graceful degradation: still show transcript
+      const wc = wordCount(transcript);
+      summary = {
+        summary: `(Summary generation failed: ${e.message})`,
+        key_points: [],
+        topics: [],
+        sentiment: 'Neutral',
+        word_count: wc,
+        estimated_read_time: readTime(wc),
+        language_detected: 'Unknown',
+      };
+    }
+
+    result = { transcript, summary, filename: selectedFile.name.replace(/\.[^.]+$/, ''), duration };
+    renderResults();
+  }
+
+  /* ── Render ─────────────────────────────────────────────────────────────── */
+  function renderResults() {
+    show('loadingSection', false);
+    show('resultsSection', true);
+
+    const s = result.summary;
+
+    // Audio player
+    document.getElementById('audioPlayer').src = URL.createObjectURL(selectedFile);
+
+    // Stats row
+    const sent     = normSentiment(s.sentiment);
+    const sentMap  = { Positive: 's-Positive', Negative: 's-Negative', Neutral: 's-Neutral', Mixed: 's-Mixed' };
+    document.getElementById('statsRow').innerHTML = `
+      <div class="stat-chip"><span>🌐</span><span class="lbl">Language:</span> ${x(s.language_detected || '—')}</div>
+      <div class="stat-chip"><span>📝</span><span class="lbl">Words:</span> ${(s.word_count || 0).toLocaleString()}</div>
+      <div class="stat-chip"><span>⏱️</span><span class="lbl">Read time:</span> ${x(s.estimated_read_time || '—')}</div>
+      <div class="stat-chip"><span>🎧</span><span class="lbl">Duration:</span> ${fmtDuration(result.duration)}</div>
+      <div class="sentiment-chip ${sentMap[sent] || 's-Neutral'}">${x(sent)}</div>
+    `;
+
+    // Topics
+    document.getElementById('topicsRow').innerHTML =
+      (s.topics || []).map(t => `<span class="topic-chip">${x(t)}</span>`).join('');
+
+    // Transcript meta
+    const wc = wordCount(result.transcript);
+    document.getElementById('transcriptMeta').textContent =
+      `${wc.toLocaleString()} words · ${result.transcript.length.toLocaleString()} characters`;
+    document.getElementById('transcriptBox').textContent = result.transcript;
+
+    // Summary
+    document.getElementById('summaryBox').textContent = s.summary || '—';
+
+    // Key points
+    document.getElementById('kpList').innerHTML =
+      (s.key_points || []).map((pt, i) => `
+        <li>
+          <span class="kp-num">${i + 1}</span>
+          <span class="kp-check">✓</span>
+          <span>${x(pt)}</span>
+        </li>`).join('');
+  }
+
+  /* ── Actions ────────────────────────────────────────────────────────────── */
+  function copyTranscript() {
+    navigator.clipboard.writeText(result.transcript).then(() => {
+      const ok = document.getElementById('copyOk');
+      ok.style.display = 'inline';
+      setTimeout(() => (ok.style.display = 'none'), 2000);
+    });
+  }
+
+  function downloadFile(type) {
+    const n = result.filename || 'output';
+    const s = result.summary  || {};
+    const kp = (s.key_points || []).map((p, i) => `${i + 1}. ${p}`).join('\n');
+    let content, filename;
+
+    if (type === 'transcript') {
+      content  = `TRANSCRIPT\n${'─'.repeat(60)}\n\n${result.transcript}`;
+      filename = `${n}_transcript.txt`;
+
+    } else if (type === 'summary') {
+      content = [
+        `SUMMARY\n${'─'.repeat(60)}\n`,
+        s.summary || '',
+        `\nKEY POINTS\n${'─'.repeat(60)}\n${kp}`,
+        `\nTOPICS: ${(s.topics || []).join(', ')}`,
+        `SENTIMENT: ${s.sentiment || ''}`,
+        `WORD COUNT: ${s.word_count || 0}`,
+        `READ TIME: ${s.estimated_read_time || ''}`,
+      ].join('\n');
+      filename = `${n}_summary.txt`;
+
+    } else {
+      content = [
+        `SPEECH-TO-TEXT + SUMMARY REPORT\n${'═'.repeat(60)}`,
+        `File: ${n}`,
+        `Language: ${s.language_detected || ''}`,
+        `Sentiment: ${s.sentiment || ''}`,
+        `Word Count: ${s.word_count || 0}`,
+        `Read Time: ${s.estimated_read_time || ''}`,
+        `\nSUMMARY\n${'─'.repeat(60)}\n${s.summary || ''}`,
+        `\nKEY POINTS\n${'─'.repeat(60)}\n${kp}`,
+        `\nTOPICS: ${(s.topics || []).join(', ')}`,
+        `\nFULL TRANSCRIPT\n${'─'.repeat(60)}\n${result.transcript}`,
+      ].join('\n');
+      filename = `${n}_combined.txt`;
+    }
+
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url  = URL.createObjectURL(blob);
+    const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function resetApp() {
+    selectedFile = null;
+    result = { transcript: '', summary: null, filename: '', duration: 0 };
+    fileInput.value = '';
+    dzFile.style.display  = 'none';
+    fileWarn.style.display = 'none';
+    hideError();
+    refreshBtn();
+
+    const player = document.getElementById('audioPlayer');
+    if (player.src) { URL.revokeObjectURL(player.src); player.src = ''; }
+
+    show('inputSection', true);
+    show('loadingSection', false);
+    show('resultsSection', false);
+  }
+
+  /* ── Loading helpers ────────────────────────────────────────────────────── */
+  function setLoading(step, msg, sub) {
+    document.getElementById('stepLabel').textContent = `Step ${step} of 2`;
+    document.getElementById('loadingMsg').textContent = msg;
+    document.getElementById('loadingSub').textContent = sub;
+    document.getElementById('dot1').className =
+      'step-dot ' + (step === 1 ? 'active' : 'done');
+    document.getElementById('dot2').className =
+      'step-dot ' + (step === 2 ? 'active' : '');
+  }
+
+  function revertToInput(msg) {
+    show('loadingSection', false);
+    show('inputSection', true);
+    showError(msg);
+  }
+
+  /* ── Utility ────────────────────────────────────────────────────────────── */
+  function show(id, visible) {
+    document.getElementById(id).style.display = visible ? (id === 'resultsSection' || id === 'loadingSection' ? 'block' : 'block') : 'none';
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errorBox');
+    el.textContent = '❌ ' + msg;
+    el.style.display = 'block';
+  }
+
+  function hideError() {
+    document.getElementById('errorBox').style.display = 'none';
+  }
+
+  function x(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function fmtBytes(b) {
+    if (b < 1024)        return b + ' B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    return (b / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function fmtDuration(sec) {
+    if (!sec) return '—';
+    const m = Math.floor(sec / 60);
+    const s = Math.round(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function wordCount(text) {
+    return (text || '').split(/\s+/).filter(Boolean).length;
+  }
+
+  function readTime(wc) {
+    return `${Math.max(1, Math.ceil(wc / 200))} min read`;
+  }
+
+  function normSentiment(val) {
+    const v = String(val || '').trim();
+    return ['Positive', 'Negative', 'Neutral', 'Mixed'].includes(v) ? v : 'Neutral';
+  }
+
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
